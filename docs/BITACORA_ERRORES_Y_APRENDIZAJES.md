@@ -236,6 +236,23 @@ Se calibró `RAG_MIN_SIMILARITY` de `0.35` a **`0.62`** en [`backend/app/config.
 
 ---
 
+## Caso #12 — `Sin conexión` en producción (Vercel ↔ Render ↔ Neon)
+
+- **Fase:** Fase 5 — Despliegue público en producción
+- **Fecha:** 2026-12-28
+- **Síntoma:** `https://doc-copilot-api.onrender.com/health` respondía `200 OK` (`pgvector 0.8.7`), pero `https://doc-copilot-eight.vercel.app` mostraba `Sin conexión` y `0 B transferred` en DevTools.
+
+### Causa raíz (dos factores combinados)
+1. **Configuración inicial de `CORS_ORIGINS` y `NEXT_PUBLIC_API_URL`:** `NEXT_PUBLIC_API_URL` debe crearse como **`Config`** (no `Secret`) antes del *build* de Vercel, y `CORS_ORIGINS` en Render debe incluir el origen exacto en formato JSON (`["https://doc-copilot-eight.vercel.app"]`, con `https://` y sin `/` final).
+2. **Bloqueador del navegador (Brave Shields / adblocker):** una vez verificado `access-control-allow-origin` en Render y la URL embebida en el bundle de Vercel, Brave bloqueó las peticiones cross-origin al dominio `onrender.com` (`0 B transferred` + `Provisional headers are shown`).
+
+### Solución aplicada
+- Se creó `NEXT_PUBLIC_API_URL` como `Config` en Vercel y se ejecutó **Redeploy**.
+- Se configuró `CORS_ORIGINS=["https://doc-copilot-eight.vercel.app"]` en Render y se verificó el header con `curl -i -H "Origin: ..."`.
+- Se desactivó Brave Shields / adblocker para el sitio y la demo quedó **100% operativa en vivo**.
+
+---
+
 ## Plantilla para futuros casos
 
 ```markdown

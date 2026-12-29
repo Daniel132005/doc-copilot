@@ -1,6 +1,9 @@
 # DocCopilot — Copiloto Documental con RAG Híbrido, Guardrails y AWS
 
 [![CI — Quality, Security & Tests](https://github.com/Daniel132005/doc-copilot/actions/workflows/ci.yml/badge.svg)](https://github.com/Daniel132005/doc-copilot/actions/workflows/ci.yml)
+[![Live Demo](https://img.shields.io/badge/Demo-doc--copilot--eight.vercel.app-0d9488?style=flat)](https://doc-copilot-eight.vercel.app)
+
+> **Demo en vivo:** [https://doc-copilot-eight.vercel.app](https://doc-copilot-eight.vercel.app) *(Frontend en Vercel · Backend Docker en Render · PostgreSQL `pgvector` en Neon — el primer wake-up de Render Free puede tardar ~30s).*
 
 Copiloto documental orientado inicialmente a **normativa contable, fiscal y laboral** (y diseñado multi-dominio para incorporar una pestaña de **Runbooks técnicos**), construido con arquitectura de producción sobre **AWS + PostgreSQL (`pgvector`) + FastAPI + Next.js + GitHub Actions**.
 
