@@ -79,8 +79,8 @@ def _split_long_text(text: str, max_chars: int, overlap_chars: int) -> list[str]
 
 def chunk_pages(
     pages: list[PageText],
-    max_chars: int = 1600,
-    overlap_chars: int = 200,
+    max_chars: int = 900,
+    overlap_chars: int = 150,
 ) -> list[TextChunk]:
     """Convierte páginas extraídas en chunks ordenados preservando page_number y overlap."""
     if max_chars <= 0:

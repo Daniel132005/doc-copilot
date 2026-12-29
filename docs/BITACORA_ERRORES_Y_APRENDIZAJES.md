@@ -216,6 +216,26 @@ Se calibró `RAG_MIN_SIMILARITY` de `0.35` a **`0.62`** en [`backend/app/config.
 
 ---
 
+## Caso #11 — Dilución de chunks en PDF narrativo largo (`messi.jpg.pdf`, 12 págs)
+
+- **Fase:** Fase 4 — Pruebas reales de usuario con documentos externos
+- **Fecha:** 2026-12-28
+- **Síntoma:** Al preguntar *«¿cuál es el primer nombre de Messi?»* sobre `messi.jpg.pdf` (12 págs / 36 chunks), el sistema respondió **`Leo`** citando la Página 11 (*"Esa tarde Leo Messi hizo cuatro goles..."*) y dejó fuera las Páginas 1 y 5 donde aparecía **`Lionel Messi`** (además, la letra capital `L` de revista en la Página 2 fue extraída por `pypdf` como `ionel Messi`).
+
+### Causa raíz
+1. Chunks grandes (`max_chars=1600`) promedian múltiples subtemas en un solo vector, diluyendo menciones puntuales como un nombre.
+2. Con `RAG_TOP_K=5`, en un documento largo donde la entidad se repite decenas de veces, los fragmentos más relevantes compiten por apenas 5 plazas.
+
+### Solución aplicada
+- Chunks más finos: **`max_chars=900`**, **`overlap_chars=150`** en [`backend/app/rag/chunker.py`](../backend/app/rag/chunker.py) y [`lambda_ingest/handler.py`](../lambda_ingest/handler.py).
+- Mayor cobertura de recuperación: **`RAG_TOP_K=8`** en [`backend/app/config.py`](../backend/app/config.py), `.env` y [`.env.example`](../.env.example).
+
+### Impacto en costo (tokens)
+- Antes: `5 chunks × 1.600 chars = 8.000 chars` máximos de contexto por consulta.
+- Después: `8 chunks × 900 chars = 7.200 chars` máximos de contexto por consulta (**mejor precisión y menor consumo máximo de tokens**).
+
+---
+
 ## Plantilla para futuros casos
 
 ```markdown

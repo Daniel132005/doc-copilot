@@ -52,7 +52,7 @@ def _normalize_whitespace(text: str) -> str:
 
 
 def extract_and_chunk_pdf(
-    pdf_bytes: bytes, max_chars: int = 1600, overlap_chars: int = 200
+    pdf_bytes: bytes, max_chars: int = 900, overlap_chars: int = 150
 ) -> tuple[int, list[Chunk]]:
     """Extrae texto por página y divide en chunks con solapamiento preservando page_number."""
     reader = PdfReader(BytesIO(pdf_bytes))

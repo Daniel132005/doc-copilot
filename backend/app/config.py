@@ -26,7 +26,7 @@ class Settings(BaseSettings):
     chat_model: str = "gemini-3.5-flash-lite"
 
     # Guardrails RAG y Rate Limit
-    rag_top_k: int = 5
+    rag_top_k: int = 8
     rag_min_similarity: float = 0.62
     rag_min_fts_rank: float = 0.20
     max_question_length: int = 500
