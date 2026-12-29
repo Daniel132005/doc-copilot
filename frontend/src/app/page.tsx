@@ -173,7 +173,7 @@ export default function HomePage() {
   async function processUpload(file: File) {
     if (!isApiOnline) {
       setUploadError(
-        "El backend está desconectado. Enciéndelo en el puerto 8000 y pulsa «Reintentar».",
+        "El servicio no está disponible en este momento. Intenta nuevamente en unos instantes.",
       );
       return;
     }
@@ -264,7 +264,7 @@ export default function HomePage() {
     const cleaned = rawQuestion.trim();
     if (!isApiOnline) {
       setAskError(
-        "El backend está desconectado. Enciéndelo en el puerto 8000 y pulsa «Reintentar».",
+        "El servicio no está disponible en este momento. Intenta nuevamente en unos instantes.",
       );
       return;
     }
@@ -341,10 +341,8 @@ export default function HomePage() {
                     }`}
                   />
                   {health?.status === "ok"
-                    ? `pgvector ${health.pgvector_version} · ${
-                        health.storage_mode === "s3" ? "S3 Presigned" : "Local"
-                      }`
-                    : "API offline"}
+                    ? `En línea · ${health.storage_mode === "s3" ? "S3 seguro" : "Local"}`
+                    : "Servicio temporalmente no disponible"}
                 </span>
               </div>
               <p className="text-xs text-zinc-400">
@@ -388,8 +386,7 @@ export default function HomePage() {
             <div className="flex items-center gap-2.5">
               <span className="h-2 w-2 rounded-full bg-amber-400" />
               <span>
-                La API no responde en <code className="font-mono">http://localhost:8000</code>.
-                Enciende el backend con <code className="font-mono">uvicorn</code> para subir PDFs o consultar.
+                El servicio no está disponible temporalmente. Por favor, intenta nuevamente en unos momentos.
               </span>
             </div>
             <button

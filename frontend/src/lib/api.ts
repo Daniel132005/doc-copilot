@@ -56,14 +56,27 @@ async function safeFetch(input: string, init?: RequestInit): Promise<Response> {
     return await fetch(input, init);
   } catch {
     throw new Error(
-      `No se pudo conectar con la API (${API_BASE}). Verifica que el backend esté encendido.`,
+      "El servicio no está disponible en este momento. Por favor, intenta de nuevo en unos instantes.",
     );
   }
 }
 
 async function handleJson<T>(res: Response): Promise<T> {
   if (!res.ok) {
-    let detail = `Error HTTP ${res.status}`;
+    if (res.status === 429) {
+      throw new Error(
+        "Has alcanzado el límite temporal de consultas. Espera unos segundos e intenta de nuevo.",
+      );
+    }
+    if (res.status === 413) {
+      throw new Error("El archivo supera el tamaño máximo permitido de 10 MB.");
+    }
+    if (res.status >= 500) {
+      throw new Error(
+        "El servicio tuvo un problema temporal al procesar tu solicitud. Intenta nuevamente.",
+      );
+    }
+    let detail = "No se pudo completar la solicitud. Verifica los datos e intenta de nuevo.";
     try {
       const body = await res.json();
       if (body?.detail) detail = String(body.detail);
@@ -105,7 +118,7 @@ export async function uploadPdfViaS3Presign(
   category: DocumentCategory,
   onStep?: (label: string) => void,
 ): Promise<DocumentItem> {
-  onStep?.("1/3 Solicitando Presigned URL a FastAPI...");
+  onStep?.("1/3 Preparando carga segura...");
   const presignRes = await safeFetch(`${API_BASE}/documents/presign`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -118,7 +131,7 @@ export async function uploadPdfViaS3Presign(
   });
   const presign = await handleJson<PresignResponse>(presignRes);
 
-  onStep?.("2/3 Subiendo PDF directo a S3 (LocalStack)...");
+  onStep?.("2/3 Subiendo documento al almacenamiento...");
   let putRes: Response;
   try {
     putRes = await fetch(presign.upload_url, {
@@ -128,14 +141,14 @@ export async function uploadPdfViaS3Presign(
     });
   } catch {
     throw new Error(
-      "No se pudo conectar con S3 (LocalStack). Verifica que el contenedor doc-copilot-localstack esté encendido.",
+      "No fue posible subir el archivo en este momento. Intenta nuevamente en unos segundos.",
     );
   }
   if (!putRes.ok) {
-    throw new Error(`Error subiendo PDF directo a S3 (HTTP ${putRes.status})`);
+    throw new Error("No se pudo completar la carga del archivo. Intenta nuevamente.");
   }
 
-  onStep?.("3/3 Indexando desde S3 (chunking + Gemini embeddings)...");
+  onStep?.("3/3 Indexando contenido del documento...");
   const ingestRes = await safeFetch(`${API_BASE}/documents/${presign.document_id}/ingest`, {
     method: "POST",
   });
