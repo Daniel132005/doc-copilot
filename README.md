@@ -76,6 +76,16 @@ doc-copilot/
    backend/.venv/bin/python evals/run_evals.py --mode live --ingest-samples
    ```
 
+## Decisiones de Arquitectura (ADRs)
+
+| ADR | Decisión | Estado |
+| :--- | :--- | :---: |
+| [ADR 0001](docs/adr/0001-hybrid-search-pgvector-sin-langchain.md) | Búsqueda híbrida (`pgvector` + `tsvector` + RRF) sin LangChain y tuning `900/150`, `top_k=8` | Aceptada |
+| [ADR 0002](docs/adr/0002-presigned-urls-s3-lambda-dlq.md) | Subida vía S3 Presigned PUT URLs e ingesta asíncrona con Lambda + SQS DLQ | Aceptada |
+| [ADR 0003](docs/adr/0003-guardrails-deterministas-y-umbral-062.md) | Guardrails deterministas en 3 capas y calibración empírica `RAG_MIN_SIMILARITY=0.62` | Aceptada |
+| [ADR 0004](docs/adr/0004-oidc-github-actions-y-devsecops-ligero.md) | CI/CD con GitHub Actions OIDC y DevSecOps ligero (`Ruff`, `pip-audit`, `Trivy`) | Aceptada |
+| [ADR 0005](docs/adr/0005-deploy-cero-costo-y-opentofu-localstack.md) | Demo pública \$0 (Vercel + Render + Neon) e IaC AWS validada con OpenTofu + LocalStack | Aceptada |
+
 ## Documentación Interna
-- [Bitácora de Errores y Aprendizajes](docs/BITACORA_ERRORES_Y_APRENDIZAJES.md)
+- [Bitácora de Errores y Aprendizajes (12 casos reales)](docs/BITACORA_ERRORES_Y_APRENDIZAJES.md)
 - [Infraestructura AWS y OIDC](infra/README.md)
