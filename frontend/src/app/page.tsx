@@ -115,6 +115,7 @@ export default function HomePage() {
   const [activeQuestion, setActiveQuestion] = useState<string | null>(null);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [highlightedChunkId, setHighlightedChunkId] = useState<string | null>(null);
 
   const loadDocuments = useCallback(async (category: DocumentCategory) => {
     setLoadingDocs(true);
@@ -311,6 +312,13 @@ export default function HomePage() {
     }
   }
 
+  function focusCitation(chunkId: string) {
+    setHighlightedChunkId(chunkId);
+    const el = document.getElementById(`cite-${chunkId}`);
+    el?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    setTimeout(() => setHighlightedChunkId((curr) => (curr === chunkId ? null : curr)), 1800);
+  }
+
   const maxSimPct = result ? Math.max(0, Math.min(100, result.max_similarity * 100)) : 0;
   const guardrailNote = formatGuardrailLabel(result?.guardrail_reason);
   const simBarColor =
@@ -319,35 +327,38 @@ export default function HomePage() {
   return (
     <div className="bg-lab-grid min-h-screen">
       <div className="mx-auto flex min-h-screen max-w-[1400px] flex-col gap-5 px-4 py-5 sm:px-6 lg:px-8">
-        {/* Topbar editorial */}
-        <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/[0.08] bg-zinc-950/70 px-5 py-3.5 backdrop-blur-xl">
-          <div className="flex items-center gap-3.5">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-teal-400/30 bg-gradient-to-br from-teal-400/20 to-amber-400/10 font-mono text-sm font-bold tracking-tighter text-teal-200 shadow-inner shadow-teal-400/10">
-              DC
+        {/* Topbar limpia con marca, switcher centrado y enlace GitHub */}
+        <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/[0.08] bg-zinc-950/75 px-5 py-3 backdrop-blur-xl">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-teal-400/25 bg-zinc-900 text-teal-300">
+              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.6}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M7 3h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" />
+                <path strokeLinecap="round" strokeLinejoin="round" d="M14 3v5h5M9 13h6M9 17h4" />
+              </svg>
             </div>
             <div>
-              <div className="flex flex-wrap items-center gap-2.5">
-                <h1 className="text-lg font-semibold tracking-tight text-zinc-50">DocCopilot</h1>
+              <div className="flex items-center gap-2">
+                <h1 className="text-base font-semibold tracking-tight text-zinc-50">DocCopilot</h1>
                 <span
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[11px] ${
-                    health?.status === "ok"
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 font-mono text-[10px] ${
+                    isApiOnline
                       ? "border-teal-400/25 bg-teal-400/10 text-teal-300"
                       : "border-zinc-700 bg-zinc-900 text-zinc-400"
                   }`}
                 >
                   <span
                     className={`h-1.5 w-1.5 rounded-full ${
-                      health?.status === "ok" ? "bg-teal-300 shadow-[0_0_8px_#2dd4bf]" : "bg-zinc-500"
+                      isApiOnline ? "bg-teal-300" : "bg-zinc-500"
                     }`}
                   />
-                  {health?.status === "ok"
-                    ? `En línea · ${health.storage_mode === "s3" ? "S3 seguro" : "Local"}`
-                    : "Servicio temporalmente no disponible"}
+                  {isApiOnline
+                    ? health.storage_mode === "s3"
+                      ? "En línea · S3"
+                      : "En línea"
+                    : "Sin conexión"}
                 </span>
               </div>
-              <p className="text-xs text-zinc-400">
-                RAG híbrido con grounding estricto, citas por página y guardrails auditables
-              </p>
+              <p className="text-[11px] text-zinc-500">Consulta documental con citas verificables</p>
             </div>
           </div>
 
@@ -358,7 +369,7 @@ export default function HomePage() {
             <button
               type="button"
               onClick={() => setActiveTab("normativa")}
-              className={`rounded-lg px-3.5 py-2 font-medium transition ${
+              className={`rounded-lg px-3.5 py-1.5 font-medium transition ${
                 activeTab === "normativa"
                   ? "bg-zinc-100 text-zinc-950 shadow-sm"
                   : "text-zinc-400 hover:text-zinc-100"
@@ -369,7 +380,7 @@ export default function HomePage() {
             <button
               type="button"
               onClick={() => setActiveTab("runbooks")}
-              className={`rounded-lg px-3.5 py-2 font-medium transition ${
+              className={`rounded-lg px-3.5 py-1.5 font-medium transition ${
                 activeTab === "runbooks"
                   ? "bg-zinc-100 text-zinc-950 shadow-sm"
                   : "text-zinc-400 hover:text-zinc-100"
@@ -378,6 +389,19 @@ export default function HomePage() {
               Runbooks Técnicos
             </button>
           </nav>
+
+          <a
+            href="https://github.com/Daniel132005/doc-copilot"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Ver repositorio en GitHub"
+            title="Ver código en GitHub"
+            className="flex h-9 w-9 items-center justify-center rounded-xl border border-white/[0.08] bg-zinc-900/70 text-zinc-400 transition hover:border-white/20 hover:text-zinc-100"
+          >
+            <svg className="h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z" />
+            </svg>
+          </a>
         </header>
 
         {/* Banner cuando la API está desconectada */}
@@ -488,31 +512,60 @@ export default function HomePage() {
               </div>
             )}
 
-            {/* Stats compactos */}
+            {/* Stats compactos con micro-anillos sobrios */}
             <div className="grid grid-cols-3 gap-2">
-              <div className="rounded-lg border border-white/[0.06] bg-zinc-900/50 px-2.5 py-2 text-center">
-                <p className="font-mono text-sm font-semibold text-zinc-100">{libraryStats.docs}</p>
-                <p className="text-[10px] text-zinc-500">Archivos</p>
-              </div>
-              <div className="rounded-lg border border-white/[0.06] bg-zinc-900/50 px-2.5 py-2 text-center">
-                <p className="font-mono text-sm font-semibold text-zinc-100">{libraryStats.pages}</p>
-                <p className="text-[10px] text-zinc-500">Páginas</p>
-              </div>
-              <div className="rounded-lg border border-white/[0.06] bg-zinc-900/50 px-2.5 py-2 text-center">
-                <p className="font-mono text-sm font-semibold text-zinc-100">{libraryStats.chunks}</p>
-                <p className="text-[10px] text-zinc-500">Chunks</p>
-              </div>
+              {[
+                { label: "Archivos", value: libraryStats.docs, color: "text-teal-400" },
+                { label: "Páginas", value: libraryStats.pages, color: "text-sky-400" },
+                { label: "Chunks", value: libraryStats.chunks, color: "text-zinc-300" },
+              ].map((stat) => (
+                <div
+                  key={stat.label}
+                  className="flex items-center gap-2 rounded-xl border border-white/[0.06] bg-zinc-900/50 px-2.5 py-2"
+                >
+                  <svg className={`h-5 w-5 shrink-0 ${stat.color}`} viewBox="0 0 24 24" fill="none">
+                    <circle cx="12" cy="12" r="9" stroke="currentColor" strokeOpacity="0.18" strokeWidth="2.5" />
+                    <circle
+                      cx="12"
+                      cy="12"
+                      r="9"
+                      stroke="currentColor"
+                      strokeWidth="2.5"
+                      strokeLinecap="round"
+                      strokeDasharray={stat.value > 0 ? "38 57" : "6 57"}
+                      transform="rotate(-90 12 12)"
+                    />
+                  </svg>
+                  <div className="min-w-0">
+                    <p className="font-mono text-xs font-semibold leading-none text-zinc-100">
+                      {stat.value}
+                    </p>
+                    <p className="mt-1 text-[10px] leading-none text-zinc-500">{stat.label}</p>
+                  </div>
+                </div>
+              ))}
             </div>
 
             {/* Buscador de biblioteca */}
             {documents.length > 0 && (
-              <input
-                type="search"
-                value={docSearch}
-                onChange={(e) => setDocSearch(e.target.value)}
-                placeholder="Filtrar documentos..."
-                className="w-full rounded-lg border border-white/[0.08] bg-zinc-900/60 px-3 py-1.5 text-xs text-zinc-200 placeholder-zinc-500 focus:border-teal-400/50 focus:outline-none"
-              />
+              <div className="relative">
+                <svg
+                  className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-500"
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                >
+                  <path strokeLinecap="round" strokeLinejoin="round" d="m21 21-4.35-4.35M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15Z" />
+                </svg>
+                <input
+                  type="search"
+                  value={docSearch}
+                  onChange={(e) => setDocSearch(e.target.value)}
+                  placeholder="Filtrar documentos..."
+                  className="w-full rounded-lg border border-white/[0.08] bg-zinc-900/60 py-1.5 pl-8 pr-3 text-xs text-zinc-200 placeholder-zinc-500 focus:border-teal-400/50 focus:outline-none"
+                />
+              </div>
             )}
 
             {/* Lista de documentos */}
@@ -557,7 +610,11 @@ export default function HomePage() {
                                   : "text-amber-400"
                             }
                           >
-                            {doc.status}
+                            {doc.status === "ready"
+                              ? "Listo"
+                              : doc.status === "failed"
+                                ? "Error"
+                                : "Procesando"}
                           </span>
                         </p>
                       </div>
@@ -565,10 +622,13 @@ export default function HomePage() {
                     <button
                       type="button"
                       onClick={() => handleDelete(doc.id)}
-                      className="shrink-0 rounded-md px-2 py-1 text-[11px] text-zinc-500 opacity-70 transition hover:bg-rose-500/15 hover:text-rose-300 group-hover:opacity-100"
+                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-zinc-500 opacity-65 transition hover:bg-rose-500/15 hover:text-rose-300 group-hover:opacity-100"
                       title="Eliminar documento"
+                      aria-label={`Eliminar ${doc.filename}`}
                     >
-                      Borrar
+                      <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M4 7h16M10 11v6m4-6v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3" />
+                      </svg>
                     </button>
                   </div>
                 ))
@@ -603,7 +663,7 @@ export default function HomePage() {
                 <button
                   type="submit"
                   disabled={asking || question.trim().length < 3}
-                  className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-teal-400 px-6 py-3 text-sm font-semibold text-zinc-950 transition hover:bg-teal-300 disabled:cursor-not-allowed disabled:bg-zinc-800 disabled:text-zinc-500"
+                  className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-teal-400/20 bg-gradient-to-r from-teal-500 to-sky-500 px-5 py-3 text-sm font-semibold text-zinc-950 transition hover:brightness-110 disabled:cursor-not-allowed disabled:border-white/5 disabled:bg-zinc-800 disabled:bg-none disabled:text-zinc-500"
                 >
                   {asking ? (
                     <>
@@ -611,7 +671,12 @@ export default function HomePage() {
                       Analizando...
                     </>
                   ) : (
-                    "Consultar"
+                    <>
+                      <span>Consultar</span>
+                      <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2}>
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M5 12h14m-6-6 6 6-6 6" />
+                      </svg>
+                    </>
                   )}
                 </button>
               </div>
@@ -698,6 +763,21 @@ export default function HomePage() {
 
                   <p className="whitespace-pre-wrap text-[15px] leading-7 text-zinc-100">
                     {result.answer}
+                    {result.citations.length > 0 && (
+                      <span className="ml-2 inline-flex flex-wrap items-center gap-1 align-middle">
+                        {result.citations.map((cite, idx) => (
+                          <button
+                            key={cite.chunk_id}
+                            type="button"
+                            onClick={() => focusCitation(cite.chunk_id)}
+                            title={`Ir a ${cite.document_name} (pág. ${cite.page_number ?? "—"})`}
+                            className="inline-flex h-5 items-center rounded border border-teal-400/30 bg-teal-400/10 px-1.5 font-mono text-[10px] font-semibold text-teal-200 transition hover:border-teal-300 hover:bg-teal-400/20"
+                          >
+                            [{idx + 1}]
+                          </button>
+                        ))}
+                      </span>
+                    )}
                   </p>
 
                   {/* Medidor visual de similitud con marca de umbral 62% */}
@@ -746,8 +826,13 @@ export default function HomePage() {
                     <div className="grid gap-3 md:grid-cols-2">
                       {result.citations.map((cite, idx) => (
                         <article
+                          id={`cite-${cite.chunk_id}`}
                           key={cite.chunk_id}
-                          className="flex flex-col justify-between rounded-2xl border border-teal-400/20 bg-zinc-950/70 p-4 transition hover:border-teal-400/40"
+                          className={`flex flex-col justify-between rounded-2xl border bg-zinc-950/70 p-4 transition ${
+                            highlightedChunkId === cite.chunk_id
+                              ? "border-teal-300 bg-teal-400/5 ring-1 ring-teal-300/40"
+                              : "border-white/[0.08] hover:border-teal-400/35"
+                          }`}
                         >
                           <div>
                             <div className="flex items-center justify-between gap-2">
