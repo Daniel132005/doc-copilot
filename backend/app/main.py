@@ -11,7 +11,16 @@ from app.observability import configure_json_logging, log_event
 from app.rag.gemini_client import EmbeddingProvider, GeminiClient, LLMProvider
 from app.rag.guardrails import InMemoryRateLimiter
 from app.rag.service import ask_question, delete_document, ingest_pdf_bytes, list_documents
-from app.schemas import AskRequest, AskResponse, DocumentCategory, DocumentOut, HealthResponse
+from app.schemas import (
+    AskRequest,
+    AskResponse,
+    DocumentCategory,
+    DocumentOut,
+    HealthResponse,
+    PresignRequest,
+    PresignResponse,
+)
+from app.storage import create_presigned_upload
 
 configure_json_logging()
 logger = logging.getLogger("doc_copilot.api")
@@ -93,6 +102,29 @@ def create_app(rate_limiter: InMemoryRateLimiter | None = None) -> FastAPI:
         category: Annotated[DocumentCategory | None, Query()] = None,
     ) -> list[DocumentOut]:
         return list_documents(category=category)
+
+    @app.post("/documents/presign", response_model=PresignResponse, tags=["documents"])
+    def presign_document_upload(
+        payload: PresignRequest,
+        app_settings: Annotated[Settings, Depends(get_settings)],
+    ) -> PresignResponse:
+        if app_settings.storage_mode != "s3":
+            raise HTTPException(
+                status_code=501,
+                detail=(
+                    "Presigned URLs de S3 requieren STORAGE_MODE=s3. "
+                    "En local usa POST /documents/upload."
+                ),
+            )
+        try:
+            return create_presigned_upload(
+                filename=payload.filename,
+                category=payload.category,
+                content_type=payload.content_type,
+                settings=app_settings,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     @app.post("/documents/upload", response_model=DocumentOut, tags=["documents"])
     async def upload_document(

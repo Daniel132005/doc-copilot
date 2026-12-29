@@ -53,3 +53,18 @@ class AskResponse(AnswerResponse):
     input_tokens: int | None = None
     output_tokens: int | None = None
     guardrail_reason: str | None = None
+
+
+class PresignRequest(BaseModel):
+    filename: str = Field(..., min_length=5, max_length=200)
+    category: DocumentCategory = "normativa"
+    content_type: Literal["application/pdf"] = "application/pdf"
+    size_bytes: int = Field(..., gt=0, le=10 * 1024 * 1024)
+
+
+class PresignResponse(BaseModel):
+    document_id: str
+    s3_key: str
+    upload_url: str
+    expires_in_seconds: int
+    status: DocumentStatus = "pending"
