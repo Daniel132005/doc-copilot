@@ -139,6 +139,23 @@ En producción nunca se debe asumir que la API de un LLM responderá siempre en 
 
 ---
 
+## Caso #7 — Job `DevSecOps` falló en 2 segundos en GitHub Actions (`trivy-action@0.28.0`)
+
+- **Fase:** Fase 3 — CI/CD y DevSecOps (`.github/workflows/ci.yml`)
+- **Fecha:** 2026-12-28
+- **Síntoma:** `Backend` (1m) y `Frontend` (28s) pasaron en verde, `CD` quedó `Skipped` según lo diseñado, pero `DevSecOps (Docker + SCA Trivy & pip-audit)` falló en apenas **2 segundos** antes de iniciar los pasos.
+
+### Causa raíz
+GitHub Actions descarga y valida todas las acciones referenciadas (`uses: ...`) al arrancar el job. El tag antiguo `aquasecurity/trivy-action@0.28.0` fue reemplazado por tags actuales con prefijo `v` (ej. `v0.36.0`).
+
+### Solución aplicada
+Se actualizó la referencia a **`aquasecurity/trivy-action@v0.36.0`** en [`.github/workflows/ci.yml`](../.github/workflows/ci.yml).
+
+### Aprendizaje
+Un fallo de GitHub Actions en **1–3 segundos** casi nunca es un error de tu código: suele ser resolución de un tag de Action, permisos o sintaxis del YAML antes de ejecutar el primer paso.
+
+---
+
 ## Plantilla para futuros casos
 
 ```markdown

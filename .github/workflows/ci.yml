@@ -112,7 +112,7 @@ jobs:
         run: docker build -t doc-copilot-lambda-ingest:ci ./lambda_ingest
 
       - name: Scan backend Docker image with Trivy (SCA)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: doc-copilot-backend:ci
           format: table
@@ -120,7 +120,7 @@ jobs:
           severity: CRITICAL,HIGH
 
       - name: Scan lambda_ingest Docker image with Trivy (SCA)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: doc-copilot-lambda-ingest:ci
           format: table
