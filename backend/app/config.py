@@ -27,15 +27,16 @@ class Settings(BaseSettings):
 
     # Guardrails RAG y Rate Limit
     rag_top_k: int = 5
-    rag_min_similarity: float = 0.35
+    rag_min_similarity: float = 0.62
     rag_min_fts_rank: float = 0.20
     max_question_length: int = 500
     rate_limit_max_requests: int = 20
     rate_limit_window_seconds: int = 60
 
-    # AWS / Almacenamiento
+    # AWS / Almacenamiento (AWS_ENDPOINT_URL apunta a LocalStack en local; vacío en AWS real)
     storage_mode: Literal["local", "s3"] = "local"
     aws_region: str = "us-east-1"
+    aws_endpoint_url: str | None = None
     s3_bucket_name: str = "doc-copilot-uploads-dev"
 
     # CORS

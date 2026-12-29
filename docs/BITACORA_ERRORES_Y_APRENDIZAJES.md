@@ -156,6 +156,66 @@ Un fallo de GitHub Actions en **1–3 segundos** casi nunca es un error de tu c�
 
 ---
 
+## Caso #8 — Descarga bloqueada de `apt.releases.hashicorp.com` / `releases.hashicorp.com`
+
+- **Fase:** Fase 4 — Infraestructura como Código (`infra/terraform/main.tf`)
+- **Fecha:** 2026-12-28
+- **Error:** `404 Not Found` al configurar el repo APT de HashiCorp y `End-of-central-directory signature not found` al descomprimir el `.zip` de Terraform descargado desde `releases.hashicorp.com`.
+
+### Causa raíz
+Restricciones regionales/de red en el dominio `releases.hashicorp.com` impidieron descargar el binario oficial de Terraform.
+
+### Solución aplicada
+Se utilizó **OpenTofu** (`ghcr.io/opentofu/opentofu:latest`), el fork 100% open source compatible con HCL y `main.tf`, ejecutado directamente vía **Docker** sin instalar paquetes extra ni depender de los mirrors bloqueados:
+```bash
+docker run --rm -v "$PWD:/work" -w /work ghcr.io/opentofu/opentofu:latest init -backend=false
+docker run --rm -v "$PWD:/work" -w /work ghcr.io/opentofu/opentofu:latest validate
+```
+Esto descargó correctamente el provider `hashicorp/aws v5.100.0` y generó `.terraform.lock.hcl`.
+
+### Aprendizaje
+Usar contenedores (`ghcr.io/opentofu/opentofu`) mantiene el entorno reproducible, evita conflictos de bloqueo de `apt` y resuelve restricciones de descarga manteniendo 100% compatibilidad con Terraform.
+
+---
+
+## Caso #9 — `aws` CLI devolvió HTML del router como `region_name` contra LocalStack
+
+- **Fase:** Fase 4 — LocalStack (`aws --endpoint-url=http://localhost:4566`)
+- **Fecha:** 2026-12-28
+- **Error:** `aws: [ERROR]: Provided region_name '<!DOCTYPE html ... Waiting... </html>' doesn't match a supported format.`
+
+### Causa raíz
+Cuando no se especifica `AWS_DEFAULT_REGION` ni `--region`, `aws` CLI consulta automáticamente el servicio de metadatos EC2 (`http://169.254.169.254`) para descubrir la región. En una red local doméstica, el router interceptó esa petición y devolvió su página HTML de espera.
+
+### Solución aplicada
+Se especificó explícitamente **`AWS_DEFAULT_REGION=us-east-1`** (o `--region us-east-1`) junto con **`AWS_EC2_METADATA_DISABLED=true`** al invocar `aws` CLI contra LocalStack.
+
+### Aprendizaje
+En scripts locales, CI y contenedores, fijar siempre `AWS_REGION`/`AWS_DEFAULT_REGION` explícitamente evita llamadas innecesarias a IMDS (`169.254.169.254`), timeouts y errores inesperados.
+
+---
+
+## Caso #10 — Calibración de `RAG_MIN_SIMILARITY` (0.35 → 0.62) por anisotropía de `gemini-embedding-001`
+
+- **Fase:** Fase 4 — Optimización de Guardrails y Costos
+- **Fecha:** 2026-12-28
+- **Observación:** Preguntas sin relación (`Messi`, `Bitcoin`, `arepas`, `401k`) marcaban similitud coseno de `54.3%–57.6%` con `gemini-embedding-001` debido a la anisotropía normal de los embeddings en español. Con `RAG_MIN_SIMILARITY=0.35`, esas consultas superaban el umbral temprano y llamaban al LLM innecesariamente (~1.5s y gasto de tokens) aunque Gemini luego se abstenía correctamente.
+
+### Análisis cuantitativo (`evals/last_report.json`)
+- **Preguntas trampa (4):** rango **`0.5473 – 0.5763`** (`Messi` en vivo: `0.571`).
+- **Preguntas reales (14):** rango **`0.6841 – 0.7972`** (mediana: `0.7474`).
+- **Brecha limpia:** **10.8 puntos porcentuales** entre la trampa más alta y la pregunta real más baja.
+
+### Solución aplicada
+Se calibró `RAG_MIN_SIMILARITY` de `0.35` a **`0.62`** en [`backend/app/config.py`](../backend/app/config.py), `.env` y [`.env.example`](../.env.example).
+
+### Impacto y Aprendizaje
+- Las consultas fuera de dominio se cortan en **PostgreSQL en ~30 ms** (`guardrail_reason = "low_similarity_abstention"`) ahorrando 100% de tokens de LLM.
+- Se mantiene un **margen de seguridad de 6.4 pts** por debajo de la pregunta real más baja (`0.6841`).
+- *Trade-off:* este umbral es específico de `gemini-embedding-001`; si se cambia de modelo de embeddings, debe recalibrarse con `evals/run_evals.py --mode live`.
+
+---
+
 ## Plantilla para futuros casos
 
 ```markdown

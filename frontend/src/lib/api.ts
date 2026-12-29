@@ -5,6 +5,15 @@ export interface HealthResponse {
   service: string;
   database_connected: boolean;
   pgvector_version: string | null;
+  storage_mode: "local" | "s3";
+}
+
+export interface PresignResponse {
+  document_id: string;
+  s3_key: string;
+  upload_url: string;
+  expires_in_seconds: number;
+  status: string;
 }
 
 export interface DocumentItem {
@@ -73,6 +82,41 @@ export async function uploadPdf(
     body: formData,
   });
   return handleJson<DocumentItem>(res);
+}
+
+export async function uploadPdfViaS3Presign(
+  file: File,
+  category: DocumentCategory,
+  onStep?: (label: string) => void,
+): Promise<DocumentItem> {
+  onStep?.("1/3 Solicitando Presigned URL a FastAPI...");
+  const presignRes = await fetch(`${API_BASE}/documents/presign`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      filename: file.name,
+      category,
+      content_type: "application/pdf",
+      size_bytes: file.size,
+    }),
+  });
+  const presign = await handleJson<PresignResponse>(presignRes);
+
+  onStep?.("2/3 Subiendo PDF directo a S3 (LocalStack)...");
+  const putRes = await fetch(presign.upload_url, {
+    method: "PUT",
+    headers: { "Content-Type": "application/pdf" },
+    body: file,
+  });
+  if (!putRes.ok) {
+    throw new Error(`Error subiendo PDF directo a S3 (HTTP ${putRes.status})`);
+  }
+
+  onStep?.("3/3 Indexando desde S3 (chunking + Gemini embeddings)...");
+  const ingestRes = await fetch(`${API_BASE}/documents/${presign.document_id}/ingest`, {
+    method: "POST",
+  });
+  return handleJson<DocumentItem>(ingestRes);
 }
 
 export async function deleteDocumentById(id: string): Promise<void> {

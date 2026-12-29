@@ -12,6 +12,7 @@ import {
   fetchDocuments,
   fetchHealth,
   uploadPdf,
+  uploadPdfViaS3Presign,
 } from "@/lib/api";
 
 const SAMPLE_QUESTIONS: Record<DocumentCategory, string[]> = {
@@ -46,6 +47,8 @@ export default function HomePage() {
   const [loadingDocs, setLoadingDocs] = useState(false);
 
   const [uploading, setUploading] = useState(false);
+  const [uploadStep, setUploadStep] = useState<string | null>(null);
+  const [uploadSuccess, setUploadSuccess] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
   const [question, setQuestion] = useState("");
@@ -82,14 +85,30 @@ export default function HomePage() {
     if (!file) return;
 
     setUploading(true);
+    setUploadStep("Iniciando subida...");
+    setUploadSuccess(null);
     setUploadError(null);
     try {
-      await uploadPdf(file, activeTab);
+      let savedDoc: DocumentItem;
+      let modeLabel: string;
+      if (health?.storage_mode === "s3") {
+        savedDoc = await uploadPdfViaS3Presign(file, activeTab, setUploadStep);
+        modeLabel = "vía S3 Presigned URL";
+      } else {
+        setUploadStep("Procesando PDF y generando embeddings...");
+        savedDoc = await uploadPdf(file, activeTab);
+        modeLabel = "en modo local";
+      }
+      setDocuments((prev) => [savedDoc, ...prev.filter((d) => d.id !== savedDoc.id)]);
+      setUploadSuccess(
+        `Guardado con éxito (${modeLabel}): ${savedDoc.filename} · ${savedDoc.page_count ?? 0} págs · ${savedDoc.chunk_count} chunks`,
+      );
       await loadDocuments(activeTab);
     } catch (err) {
       setUploadError(err instanceof Error ? err.message : "Error subiendo PDF");
     } finally {
       setUploading(false);
+      setUploadStep(null);
       event.target.value = "";
     }
   }
@@ -126,14 +145,14 @@ export default function HomePage() {
           <div className="flex items-center gap-3">
             <h1 className="text-2xl font-semibold tracking-tight">DocCopilot</h1>
             <span
-              className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${
-                health?.status === "ok"
-                  ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
-                  : "border-slate-700 bg-slate-800 text-slate-400"
-              }`}
+              className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${health?.status === "ok"
+                ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
+                : "border-slate-700 bg-slate-800 text-slate-400"
+                }`}
             >
               {health?.status === "ok"
-                ? `API Online · pgvector ${health.pgvector_version}`
+                ? `API Online · pgvector ${health.pgvector_version} · ${health.storage_mode === "s3" ? "S3 Presigned" : "Local"
+                }`
                 : "API desconectada"}
             </span>
           </div>
@@ -146,22 +165,20 @@ export default function HomePage() {
           <button
             type="button"
             onClick={() => setActiveTab("normativa")}
-            className={`rounded-md px-3 py-1.5 font-medium transition ${
-              activeTab === "normativa"
-                ? "bg-emerald-600 text-white"
-                : "text-slate-400 hover:text-slate-200"
-            }`}
+            className={`rounded-md px-3 py-1.5 font-medium transition ${activeTab === "normativa"
+              ? "bg-emerald-600 text-white"
+              : "text-slate-400 hover:text-slate-200"
+              }`}
           >
             Normativa Contable / Fiscal
           </button>
           <button
             type="button"
             onClick={() => setActiveTab("runbooks")}
-            className={`rounded-md px-3 py-1.5 font-medium transition ${
-              activeTab === "runbooks"
-                ? "bg-emerald-600 text-white"
-                : "text-slate-400 hover:text-slate-200"
-            }`}
+            className={`rounded-md px-3 py-1.5 font-medium transition ${activeTab === "runbooks"
+              ? "bg-emerald-600 text-white"
+              : "text-slate-400 hover:text-slate-200"
+              }`}
           >
             Runbooks Técnicos
           </button>
@@ -180,9 +197,12 @@ export default function HomePage() {
 
           <label className="flex cursor-pointer flex-col items-center justify-center rounded-lg border border-dashed border-slate-700 bg-slate-950/60 px-4 py-5 text-center transition hover:border-emerald-500/60">
             <span className="text-sm font-medium text-slate-200">
-              {uploading ? "Procesando PDF y generando embeddings..." : "Subir documento PDF"}
+              {uploading ? uploadStep || "Procesando PDF..." : "Subir documento PDF"}
             </span>
-            <span className="mt-1 text-xs text-slate-500">Máx. 10 MB · solo formato .pdf</span>
+            <span className="mt-1 text-xs text-slate-500">
+              Máx. 10 MB · solo .pdf{" "}
+              {health?.storage_mode === "s3" ? "· vía S3 Presigned URL" : ""}
+            </span>
             <input
               type="file"
               accept=".pdf,application/pdf"
@@ -191,6 +211,12 @@ export default function HomePage() {
               className="hidden"
             />
           </label>
+
+          {uploadSuccess && (
+            <p className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-2.5 text-xs text-emerald-300">
+              ✓ {uploadSuccess}
+            </p>
+          )}
 
           {uploadError && (
             <p className="rounded-lg border border-rose-500/40 bg-rose-500/10 p-2.5 text-xs text-rose-300">

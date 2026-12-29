@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from app.config import Settings, get_settings
 from app.db import check_db_health
 from app.main import create_app, get_embedding_provider, get_llm_provider
 from app.rag.retrieval import RetrievedChunk
@@ -69,6 +70,8 @@ def test_end_to_end_upload_hybrid_search_and_ask():
     fake_llm = FakeGroundedLLM()
     app.dependency_overrides[get_embedding_provider] = lambda: fake_embedder
     app.dependency_overrides[get_llm_provider] = lambda: fake_llm
+    # Umbral calibrado para el embedder mock bag-of-words (escala distinta a gemini-embedding-001)
+    app.dependency_overrides[get_settings] = lambda: Settings(rag_min_similarity=0.35)
 
     client = TestClient(app)
     uploaded_id: str | None = None

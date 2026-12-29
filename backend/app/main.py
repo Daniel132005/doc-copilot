@@ -20,7 +20,7 @@ from app.schemas import (
     PresignRequest,
     PresignResponse,
 )
-from app.storage import create_presigned_upload
+from app.storage import create_presigned_upload, download_pdf_from_s3, fetch_document_record
 
 configure_json_logging()
 logger = logging.getLogger("doc_copilot.api")
@@ -79,22 +79,26 @@ def create_app(rate_limiter: InMemoryRateLimiter | None = None) -> FastAPI:
         return response
 
     @app.get("/health", response_model=HealthResponse, tags=["system"])
-    def health() -> HealthResponse:
+    def health(
+        app_settings: Annotated[Settings, Depends(get_settings)],
+    ) -> HealthResponse:
         try:
             db_info = check_db_health()
             return HealthResponse(
                 status="ok" if db_info["pgvector_version"] else "degraded",
-                service=settings.app_name,
+                service=app_settings.app_name,
                 database_connected=db_info["connected"],
                 pgvector_version=db_info["pgvector_version"],
+                storage_mode=app_settings.storage_mode,
             )
         except Exception as exc:
             log_event(logger, "healthcheck_failed", level=logging.WARNING, error=str(exc))
             return HealthResponse(
                 status="degraded",
-                service=settings.app_name,
+                service=app_settings.app_name,
                 database_connected=False,
                 pgvector_version=None,
+                storage_mode=app_settings.storage_mode,
             )
 
     @app.get("/documents", response_model=list[DocumentOut], tags=["documents"])
@@ -125,6 +129,33 @@ def create_app(rate_limiter: InMemoryRateLimiter | None = None) -> FastAPI:
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/documents/{document_id}/ingest", response_model=DocumentOut, tags=["documents"])
+    def ingest_from_s3(
+        request: Request,
+        document_id: str,
+        app_settings: Annotated[Settings, Depends(get_settings)],
+        embedder: Annotated[EmbeddingProvider, Depends(get_embedding_provider)],
+    ) -> DocumentOut:
+        """Simula el trigger S3->Lambda en LocalStack: lee el PDF desde S3 y lo indexa."""
+        if app_settings.storage_mode != "s3":
+            raise HTTPException(
+                status_code=501,
+                detail="Ingesta desde S3 requiere STORAGE_MODE=s3.",
+            )
+        record = fetch_document_record(document_id)
+        if record is None:
+            raise HTTPException(status_code=404, detail="Documento no encontrado.")
+
+        pdf_bytes = download_pdf_from_s3(record["s3_key"], settings=app_settings)
+        return ingest_pdf_bytes(
+            filename=record["filename"],
+            pdf_bytes=pdf_bytes,
+            category=record["category"],
+            embedder=embedder,
+            s3_key=record["s3_key"],
+            request_id=getattr(request.state, "request_id", None),
+        )
 
     @app.post("/documents/upload", response_model=DocumentOut, tags=["documents"])
     async def upload_document(

@@ -12,6 +12,7 @@ class HealthResponse(BaseModel):
     service: str
     database_connected: bool
     pgvector_version: str | None = None
+    storage_mode: Literal["local", "s3"] = "local"
 
 
 class DocumentOut(BaseModel):
