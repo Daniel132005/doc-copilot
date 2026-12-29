@@ -51,6 +51,16 @@ export interface AskResponse {
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
+async function safeFetch(input: string, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(input, init);
+  } catch {
+    throw new Error(
+      `No se pudo conectar con la API (${API_BASE}). Verifica que el backend esté encendido.`,
+    );
+  }
+}
+
 async function handleJson<T>(res: Response): Promise<T> {
   if (!res.ok) {
     let detail = `Error HTTP ${res.status}`;
@@ -66,12 +76,12 @@ async function handleJson<T>(res: Response): Promise<T> {
 }
 
 export async function fetchHealth(): Promise<HealthResponse> {
-  const res = await fetch(`${API_BASE}/health`, { cache: "no-store" });
+  const res = await safeFetch(`${API_BASE}/health`, { cache: "no-store" });
   return handleJson<HealthResponse>(res);
 }
 
 export async function fetchDocuments(category: DocumentCategory): Promise<DocumentItem[]> {
-  const res = await fetch(`${API_BASE}/documents?category=${category}`, { cache: "no-store" });
+  const res = await safeFetch(`${API_BASE}/documents?category=${category}`, { cache: "no-store" });
   return handleJson<DocumentItem[]>(res);
 }
 
@@ -83,7 +93,7 @@ export async function uploadPdf(
   formData.append("file", file);
   formData.append("category", category);
 
-  const res = await fetch(`${API_BASE}/documents/upload`, {
+  const res = await safeFetch(`${API_BASE}/documents/upload`, {
     method: "POST",
     body: formData,
   });
@@ -96,7 +106,7 @@ export async function uploadPdfViaS3Presign(
   onStep?: (label: string) => void,
 ): Promise<DocumentItem> {
   onStep?.("1/3 Solicitando Presigned URL a FastAPI...");
-  const presignRes = await fetch(`${API_BASE}/documents/presign`, {
+  const presignRes = await safeFetch(`${API_BASE}/documents/presign`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -109,24 +119,31 @@ export async function uploadPdfViaS3Presign(
   const presign = await handleJson<PresignResponse>(presignRes);
 
   onStep?.("2/3 Subiendo PDF directo a S3 (LocalStack)...");
-  const putRes = await fetch(presign.upload_url, {
-    method: "PUT",
-    headers: { "Content-Type": "application/pdf" },
-    body: file,
-  });
+  let putRes: Response;
+  try {
+    putRes = await fetch(presign.upload_url, {
+      method: "PUT",
+      headers: { "Content-Type": "application/pdf" },
+      body: file,
+    });
+  } catch {
+    throw new Error(
+      "No se pudo conectar con S3 (LocalStack). Verifica que el contenedor doc-copilot-localstack esté encendido.",
+    );
+  }
   if (!putRes.ok) {
     throw new Error(`Error subiendo PDF directo a S3 (HTTP ${putRes.status})`);
   }
 
   onStep?.("3/3 Indexando desde S3 (chunking + Gemini embeddings)...");
-  const ingestRes = await fetch(`${API_BASE}/documents/${presign.document_id}/ingest`, {
+  const ingestRes = await safeFetch(`${API_BASE}/documents/${presign.document_id}/ingest`, {
     method: "POST",
   });
   return handleJson<DocumentItem>(ingestRes);
 }
 
 export async function deleteDocumentById(id: string): Promise<void> {
-  const res = await fetch(`${API_BASE}/documents/${id}`, { method: "DELETE" });
+  const res = await safeFetch(`${API_BASE}/documents/${id}`, { method: "DELETE" });
   if (!res.ok && res.status !== 204) {
     throw new Error(`No se pudo eliminar el documento (HTTP ${res.status})`);
   }
@@ -136,7 +153,7 @@ export async function askCopilot(
   question: string,
   category: DocumentCategory,
 ): Promise<AskResponse> {
-  const res = await fetch(`${API_BASE}/ask`, {
+  const res = await safeFetch(`${API_BASE}/ask`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ question, category }),

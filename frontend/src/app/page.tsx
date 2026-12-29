@@ -128,11 +128,27 @@ export default function HomePage() {
     }
   }, []);
 
+  const refreshConnection = useCallback(async () => {
+    try {
+      const h = await fetchHealth();
+      setHealth(h);
+      if (h.status === "ok") {
+        setUploadError(null);
+        setAskError(null);
+        await loadDocuments(activeTab);
+      }
+    } catch {
+      setHealth(null);
+    }
+  }, [activeTab, loadDocuments]);
+
   useEffect(() => {
     fetchHealth()
       .then(setHealth)
       .catch(() => setHealth(null));
   }, []);
+
+  const isApiOnline = health?.status === "ok";
 
   useEffect(() => {
     setResult(null);
@@ -155,8 +171,18 @@ export default function HomePage() {
   }, [documents]);
 
   async function processUpload(file: File) {
+    if (!isApiOnline) {
+      setUploadError(
+        "El backend está desconectado. Enciéndelo en el puerto 8000 y pulsa «Reintentar».",
+      );
+      return;
+    }
     if (!file.name.toLowerCase().endsWith(".pdf")) {
       setUploadError("Solo se permiten archivos PDF (.pdf).");
+      return;
+    }
+    if (file.size === 0) {
+      setUploadError("El archivo PDF está vacío.");
       return;
     }
     if (file.size > 10 * 1024 * 1024) {
@@ -236,6 +262,12 @@ export default function HomePage() {
 
   async function executeQuestion(rawQuestion: string) {
     const cleaned = rawQuestion.trim();
+    if (!isApiOnline) {
+      setAskError(
+        "El backend está desconectado. Enciéndelo en el puerto 8000 y pulsa «Reintentar».",
+      );
+      return;
+    }
     if (cleaned.length < 3 || asking) return;
 
     setQuestion(cleaned);
@@ -349,6 +381,26 @@ export default function HomePage() {
             </button>
           </nav>
         </header>
+
+        {/* Banner cuando la API está desconectada */}
+        {!isApiOnline && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-400/30 bg-amber-400/10 px-4 py-3 text-xs text-amber-200">
+            <div className="flex items-center gap-2.5">
+              <span className="h-2 w-2 rounded-full bg-amber-400" />
+              <span>
+                La API no responde en <code className="font-mono">http://localhost:8000</code>.
+                Enciende el backend con <code className="font-mono">uvicorn</code> para subir PDFs o consultar.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={refreshConnection}
+              className="shrink-0 rounded-lg border border-amber-400/40 bg-amber-400/15 px-3 py-1 font-medium text-amber-100 transition hover:bg-amber-400/25"
+            >
+              Reintentar
+            </button>
+          </div>
+        )}
 
         {/* Cuerpo principal */}
         <section className="grid flex-1 gap-5 lg:grid-cols-12">
