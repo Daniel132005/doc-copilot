@@ -1,0 +1,38 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ECRAuthToken",
+      "Effect": "Allow",
+      "Action": ["ecr:GetAuthorizationToken"],
+      "Resource": "*"
+    },
+    {
+      "Sid": "ECRPushDocCopilotOnly",
+      "Effect": "Allow",
+      "Action": [
+        "ecr:BatchCheckLayerAvailability",
+        "ecr:CompleteLayerUpload",
+        "ecr:InitiateLayerUpload",
+        "ecr:PutImage",
+        "ecr:UploadLayerPart"
+      ],
+      "Resource": [
+        "arn:aws:ecr:<AWS_REGION>:<AWS_ACCOUNT_ID>:repository/doc-copilot-backend",
+        "arn:aws:ecr:<AWS_REGION>:<AWS_ACCOUNT_ID>:repository/doc-copilot-lambda-ingest"
+      ]
+    },
+    {
+      "Sid": "UpdateLambdaAndAppRunner",
+      "Effect": "Allow",
+      "Action": [
+        "lambda:UpdateFunctionCode",
+        "apprunner:StartDeployment"
+      ],
+      "Resource": [
+        "arn:aws:lambda:<AWS_REGION>:<AWS_ACCOUNT_ID>:function:doc-copilot-ingest",
+        "arn:aws:apprunner:<AWS_REGION>:<AWS_ACCOUNT_ID>:service/doc-copilot-api/*"
+      ]
+    }
+  ]
+}

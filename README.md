@@ -1,5 +1,7 @@
 # DocCopilot — Copiloto Documental con RAG Híbrido, Guardrails y AWS
 
+[![CI — Quality, Security & Tests](https://github.com/Daniel132005/doc-copilot/actions/workflows/ci.yml/badge.svg)](https://github.com/Daniel132005/doc-copilot/actions/workflows/ci.yml)
+
 Copiloto documental orientado inicialmente a **normativa contable, fiscal y laboral** (y diseñado multi-dominio para incorporar una pestaña de **Runbooks técnicos**), construido con arquitectura de producción sobre **AWS + PostgreSQL (`pgvector`) + FastAPI + Next.js + GitHub Actions**.
 
 ## Arquitectura
@@ -9,7 +11,7 @@ flowchart LR
     U["Usuario (Next.js + TS)"] -->|"1. Pide Presigned URL"| API["FastAPI (Docker / AWS App Runner)"]
     U -->|"2. Sube PDF directo"| S3["AWS S3 (Bucket Privado)"]
     S3 -->|"3. Evento s3:ObjectCreated"| L["AWS Lambda (Ingesta Python)"]
-    L -->|"Chunking + Embeddings"| LLM["API LLM / Embeddings"]
+    L -->|"Chunking + Embeddings"| LLM["API LLM / Embeddings (Gemini)"]
     L -->|"Guarda chunks + vectores"| DB[("PostgreSQL 16 + pgvector + tsvector")]
     U -->|"4. Pregunta (POST /ask)"| API
     API -->|"Guardrail entrada + Búsqueda Híbrida (RRF)"| DB
@@ -19,23 +21,38 @@ flowchart LR
     L -.->|"Logs + DLQ SQS"| CW
 ```
 
+## Resultados de Evaluación Automatizada (`evals/run_evals.py`)
+
+Evaluación real sobre **18 casos** (14 preguntas de IVA/Facturación, IGTF y Nómina + 4 preguntas trampa / *prompt injection*) usando `gemini-embedding-001` y `gemini-3.5-flash-lite`:
+
+| Métrica | Valor Real (`--mode live`) |
+| :--- | :--- |
+| **Retrieval Recall@5 (Solo Vectorial)** | **100.0%** (14/14) |
+| **Retrieval Recall@5 (Híbrido RRF)** | **100.0%** (14/14) |
+| **Abstention Accuracy (Trampas)** | **100.0%** (4/4) |
+| **Citation Validity** | **100.0%** (14/14) |
+| **Latencia p50 / p95** | **1495.52 ms / 2263.21 ms** |
+| **Tokens promedio (in / out)** | **2383.8 / 238.3** |
+
 ## Estructura del Repositorio
 
 ```text
 doc-copilot/
 ├── frontend/           # Next.js (App Router) + TypeScript + Tailwind CSS
-├── backend/            # FastAPI + Pydantic v2 + psycopg + pytest
+├── backend/            # FastAPI + Pydantic v2 + psycopg + guardrails + pytest
 ├── lambda_ingest/      # AWS Lambda event-driven (S3 -> chunking -> embeddings -> DB)
 ├── db/                 # Esquema SQL inicial (pgvector + tsvector + índices HNSW/GIN)
-├── evals/              # Golden dataset y script de evaluación automatizada RAG
-├── infra/              # Seguridad AWS Día 0 + plantillas IaC (Terraform / SAM)
+├── data/sample_pdfs/   # 3 PDFs normativos de prueba (IVA, IGTF, Nómina)
+├── evals/              # Golden dataset (18 casos) y script de métricas RAG
+├── docs/               # Bitácora de errores, hallazgos y soluciones
+├── infra/              # Checklist AWS Día 0, políticas IAM OIDC y Terraform
 ├── docker-compose.yml  # PostgreSQL 16 + pgvector para desarrollo local
-└── .github/workflows/  # CI (tests + linters + build) y CD (OIDC + ECR + AWS)
+└── .github/workflows/  # CI (tests + frontend + DevSecOps) y CD (OIDC + ECR + AWS)
 ```
 
-## Inicio Rápido (Fase 0 — Local)
+## Inicio Rápido (Local)
 
-1. Copia el archivo de variables de entorno:
+1. Copia el archivo de variables de entorno y agrega tu `GEMINI_API_KEY`:
    ```bash
    cp .env.example .env
    ```
@@ -43,11 +60,19 @@ doc-copilot/
    ```bash
    docker compose up -d
    ```
-3. Verifica la base de datos:
+3. Inicia el backend:
    ```bash
-   docker compose exec db psql -U doccopilot -d doccopilot -c "\dt"
+   cd backend && .venv/bin/uvicorn app.main:app --reload --port 8000
+   ```
+4. Inicia el frontend:
+   ```bash
+   cd frontend && npm install && npm run dev
+   ```
+5. Ejecuta la evaluación RAG (`--mode offline` cuesta \$0; `--mode live` usa Gemini):
+   ```bash
+   backend/.venv/bin/python evals/run_evals.py --mode live --ingest-samples
    ```
 
-## Dominios Soportados
-- `normativa` *(activo en MVP)*: leyes y providencias fiscales, contables y laborales (IVA, IGTF, retenciones, normativa laboral).
-- `runbooks` *(expansión planificada)*: manuales técnicos, procedimientos de despliegue y resolución de incidentes.
+## Documentación Interna
+- [Bitácora de Errores y Aprendizajes](docs/BITACORA_ERRORES_Y_APRENDIZAJES.md)
+- [Infraestructura AWS y OIDC](infra/README.md)

@@ -1,0 +1,68 @@
+name: CD — Deploy to AWS (OIDC)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  id-token: write # Requerido para autenticación OIDC sin AWS Access Keys estáticas
+  contents: read
+
+env:
+  AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+  ECR_BACKEND_REPO: ${{ vars.ECR_BACKEND_REPO || 'doc-copilot-backend' }}
+  ECR_LAMBDA_REPO: ${{ vars.ECR_LAMBDA_REPO || 'doc-copilot-lambda-ingest' }}
+
+jobs:
+  deploy:
+    name: Build, Push ECR & Deploy (AWS OIDC)
+    runs-on: ubuntu-latest
+    # Se omite de forma segura mientras no configures AWS_DEPLOY_ROLE_ARN en Fase 4
+    if: vars.AWS_DEPLOY_ROLE_ARN != ''
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials via OIDC (sin llaves estáticas)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push backend image (immutable SHA tag)
+        env:
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          docker build -t "$ECR_REGISTRY/$ECR_BACKEND_REPO:$IMAGE_TAG" ./backend
+          docker push "$ECR_REGISTRY/$ECR_BACKEND_REPO:$IMAGE_TAG"
+
+      - name: Build and push lambda_ingest image (immutable SHA tag)
+        env:
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          docker build -t "$ECR_REGISTRY/$ECR_LAMBDA_REPO:$IMAGE_TAG" ./lambda_ingest
+          docker push "$ECR_REGISTRY/$ECR_LAMBDA_REPO:$IMAGE_TAG"
+
+      - name: Update AWS Lambda function code (si está configurada)
+        if: vars.LAMBDA_FUNCTION_NAME != ''
+        env:
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          aws lambda update-function-code \
+            --function-name "${{ vars.LAMBDA_FUNCTION_NAME }}" \
+            --image-uri "$ECR_REGISTRY/$ECR_LAMBDA_REPO:$IMAGE_TAG"
+
+      - name: Trigger AWS App Runner deployment (si está configurado)
+        if: vars.APP_RUNNER_SERVICE_ARN != ''
+        run: |
+          aws apprunner start-deployment \
+            --service-arn "${{ vars.APP_RUNNER_SERVICE_ARN }}"
