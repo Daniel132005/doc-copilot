@@ -41,6 +41,12 @@ export interface AskResponse {
   confidence: "high" | "medium" | "low";
   retrieved_chunks_count: number;
   max_similarity: number;
+  request_id?: string | null;
+  retrieval_ms?: number | null;
+  llm_ms?: number | null;
+  input_tokens?: number | null;
+  output_tokens?: number | null;
+  guardrail_reason?: string | null;
 }
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
