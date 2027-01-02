@@ -97,6 +97,7 @@ function formatGuardrailLabel(reason: string | null | undefined): string | null 
 export default function HomePage() {
   const [activeTab, setActiveTab] = useState<DocumentCategory>("normativa");
   const [health, setHealth] = useState<HealthResponse | null>(null);
+  const [wakingUp, setWakingUp] = useState(true);
   const [documents, setDocuments] = useState<DocumentItem[]>([]);
   const [loadingDocs, setLoadingDocs] = useState(false);
   const [docSearch, setDocSearch] = useState("");
@@ -130,26 +131,61 @@ export default function HomePage() {
   }, []);
 
   const refreshConnection = useCallback(async () => {
+    setWakingUp(true);
     try {
       const h = await fetchHealth();
       setHealth(h);
       if (h.status === "ok") {
+        setWakingUp(false);
         setUploadError(null);
         setAskError(null);
         await loadDocuments(activeTab);
       }
     } catch {
       setHealth(null);
+      setWakingUp(false);
     }
   }, [activeTab, loadDocuments]);
 
   useEffect(() => {
-    fetchHealth()
-      .then(setHealth)
-      .catch(() => setHealth(null));
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const MAX_ATTEMPTS = 12;
+
+    async function pollHealth(attempt: number) {
+      try {
+        const h = await fetchHealth();
+        if (cancelled) return;
+        setHealth(h);
+        if (h.status === "ok") {
+          setWakingUp(false);
+          return;
+        }
+      } catch {
+        if (cancelled) return;
+        setHealth(null);
+      }
+
+      if (attempt + 1 < MAX_ATTEMPTS) {
+        timer = setTimeout(() => pollHealth(attempt + 1), 3000);
+      } else {
+        setWakingUp(false);
+      }
+    }
+
+    pollHealth(0);
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
   }, []);
 
   const isApiOnline = health?.status === "ok";
+
+  useEffect(() => {
+    if (!isApiOnline) return;
+    loadDocuments(activeTab);
+  }, [isApiOnline, activeTab, loadDocuments]);
 
   useEffect(() => {
     setResult(null);
@@ -343,19 +379,27 @@ export default function HomePage() {
                   className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 font-mono text-[10px] ${
                     isApiOnline
                       ? "border-teal-400/25 bg-teal-400/10 text-teal-300"
-                      : "border-zinc-700 bg-zinc-900 text-zinc-400"
+                      : wakingUp
+                        ? "border-teal-400/20 bg-zinc-900 text-zinc-300"
+                        : "border-zinc-700 bg-zinc-900 text-zinc-400"
                   }`}
                 >
                   <span
                     className={`h-1.5 w-1.5 rounded-full ${
-                      isApiOnline ? "bg-teal-300" : "bg-zinc-500"
+                      isApiOnline
+                        ? "bg-teal-300"
+                        : wakingUp
+                          ? "animate-pulse bg-teal-400"
+                          : "bg-zinc-500"
                     }`}
                   />
                   {isApiOnline
                     ? health.storage_mode === "s3"
                       ? "En línea · S3"
                       : "En línea"
-                    : "Sin conexión"}
+                    : wakingUp
+                      ? "Conectando..."
+                      : "Sin conexión"}
                 </span>
               </div>
               <p className="text-[11px] text-zinc-500">Consulta documental con citas verificables</p>
@@ -404,8 +448,17 @@ export default function HomePage() {
           </a>
         </header>
 
-        {/* Banner cuando la API está desconectada */}
-        {!isApiOnline && (
+        {/* Banner de arranque (cold start) o desconexión */}
+        {!isApiOnline && wakingUp && (
+          <div className="flex items-center gap-3 rounded-xl border border-teal-400/25 bg-teal-400/10 px-4 py-3 text-xs text-teal-100">
+            <span className="h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-teal-300 border-t-transparent" />
+            <span>
+              Despertando servidor documental… cargará los PDFs automáticamente en unos segundos.
+            </span>
+          </div>
+        )}
+
+        {!isApiOnline && !wakingUp && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-400/30 bg-amber-400/10 px-4 py-3 text-xs text-amber-200">
             <div className="flex items-center gap-2.5">
               <span className="h-2 w-2 rounded-full bg-amber-400" />
